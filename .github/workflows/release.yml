@@ -1,0 +1,94 @@
+name: Release
+
+# Bump `version` in fxmanifest.lua and push to main: this tags v<version> and publishes a
+# GitHub Release with xt-walkingstyles.zip attached. Run it by hand to re-release the current version.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - fxmanifest.lua
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      bumped: ${{ steps.check.outputs.bumped }}
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check for version bump
+        id: check
+        run: |
+          set -euo pipefail
+
+          read_version() { sed -nE "s/^version '([0-9]+\.[0-9]+\.[0-9]+)'.*/\1/p" | head -1; }
+
+          current=$(read_version < fxmanifest.lua)
+          if [ -z "$current" ]; then
+            echo "::error::Could not read a MAJOR.MINOR.PATCH version from fxmanifest.lua"
+            exit 1
+          fi
+
+          if [ '${{ github.event_name }}' != 'workflow_dispatch' ]; then
+            before='${{ github.event.before }}'
+            previous=$(git show "$before:fxmanifest.lua" 2>/dev/null | read_version || true)
+            if [ "$current" = "$previous" ] || git rev-parse "refs/tags/v$current" >/dev/null 2>&1; then
+              echo "Nothing to release for $current."
+              echo "bumped=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+
+          echo "bumped=true" >> "$GITHUB_OUTPUT"
+          echo "tag=v$current" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: detect
+    if: needs.detect.outputs.bumped == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Package resource
+        run: |
+          set -euo pipefail
+          name="xt-walkingstyles"
+          mkdir -p "build/${name}"
+          rsync -a --exclude='.*' --exclude='build' --exclude='*.zip' ./ "build/${name}/"
+          ( cd build && zip -r "../${name}.zip" "${name}" >/dev/null && find "${name}" -type f | sort )
+
+      - name: Tag the release commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          tag='${{ needs.detect.outputs.tag }}'
+          if ! git rev-parse "refs/tags/$tag" >/dev/null 2>&1; then
+            git tag "$tag"
+            git push origin "$tag"
+          fi
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.detect.outputs.tag }}
+          name: ${{ needs.detect.outputs.tag }}
+          files: xt-walkingstyles.zip
+          generate_release_notes: true
+          make_latest: true
