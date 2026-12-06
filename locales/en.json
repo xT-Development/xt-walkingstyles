@@ -1,0 +1,15 @@
+{
+    "menu": {
+        "title": "Walking Styles",
+        "search": "Search",
+        "search_title": "Search walking styles",
+        "search_label": "Name or clipset",
+        "results": "Search results"
+    },
+    "error": {
+        "none_found": "No walking styles match that search",
+        "invalid_style": "That walking style isn't available",
+        "not_loaded": "Load a character first",
+        "too_fast": "Slow down a little"
+    }
+}
