@@ -5,7 +5,7 @@ lua54 'yes'
 
 author 'xT Development'
 description 'Per-character walking styles, saved and synced'
-version '2.0'
+version '3.0.0'
 
 dependencies { 'ox_lib' }
 
